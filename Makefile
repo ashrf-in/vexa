@@ -35,155 +35,56 @@ get_compose_files = $(shell REMOTE_DB=$$(grep -E '^[[:space:]]*REMOTE_DB=' .env 
 
 # Ensure transcription-service/.env exists with API_TOKEN
 setup-transcription-service-env:
-	@if [ "$(TRANSCRIPTION)" = "remote" ]; then \
-		exit 0; \
-	fi; \
-	if [ ! -f services/transcription-service/.env ]; then \
-		if [ -f services/transcription-service/.env.example ]; then \
-			cp services/transcription-service/.env.example services/transcription-service/.env; \
-		else \
-			echo "# API Token for securing the service" > services/transcription-service/.env; \
-			echo "API_TOKEN=$$(openssl rand -hex 16)" >> services/transcription-service/.env; \
-		fi; \
-	fi; \
-	TRANSCRIPTION_API_TOKEN=$$(grep -E '^[[:space:]]*API_TOKEN=' services/transcription-service/.env 2>/dev/null | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$$//' || echo ""); \
-	if [ -z "$$TRANSCRIPTION_API_TOKEN" ] || [ "$$TRANSCRIPTION_API_TOKEN" = "your_secure_token_here" ]; then \
-		NEW_TOKEN=$$(openssl rand -hex 16); \
-		if grep -q "^API_TOKEN=" services/transcription-service/.env 2>/dev/null; then \
-			sed -i.bak "s/^API_TOKEN=.*/API_TOKEN=$$NEW_TOKEN/" services/transcription-service/.env; \
-			rm -f services/transcription-service/.env.bak; \
-		else \
-			echo "API_TOKEN=$$NEW_TOKEN" >> services/transcription-service/.env; \
-		fi; \
-	fi; \
-	MAKE_TRANSCRIPTION=$${TRANSCRIPTION:-remote}; \
-	if [ "$$MAKE_TRANSCRIPTION" = "gpu" ]; then \
-		python3 scripts/update_transcription_service_env.py --file services/transcription-service/.env --device cuda --compute-type float16 >/dev/null 2>&1; \
-	elif [ "$$MAKE_TRANSCRIPTION" = "cpu" ]; then \
-		python3 scripts/update_transcription_service_env.py --file services/transcription-service/.env --device cpu --compute-type int8 >/dev/null 2>&1; \
-	fi
+	@exit 0
 
 # Helper function to create env file for a target
-# Usage: $(call create_env_file,cpu|gpu|remote,force)
+# Usage: $(call create_env_file,remote,force)
 define create_env_file
 	TRANSCRIPTION_TYPE=$(1); FORCE=$(2); \
 	if [ "$$FORCE" != "force" ] && [ -f .env ]; then \
-		echo ".env exists. Use 'make force-env TRANSCRIPTION=$$TRANSCRIPTION_TYPE' to overwrite."; \
+		echo ".env exists. Use 'make force-env' to overwrite."; \
 		exit 0; \
 	fi; \
-	if [ "$$TRANSCRIPTION_TYPE" = "cpu" ]; then \
-		ENV_FILE=env-example.cpu; \
-		URL=http://transcription-lb-cpu:80/v1/audio/transcriptions; \
-	elif [ "$$TRANSCRIPTION_TYPE" = "gpu" ]; then \
-		ENV_FILE=env-example.gpu; \
-		URL=http://transcription-lb:80/v1/audio/transcriptions; \
-	elif [ "$$TRANSCRIPTION_TYPE" = "remote" ]; then \
-		ENV_FILE=env-example.remote; \
-		URL=https://transcription-service.dev.vexa.ai/v1/audio/transcriptions; \
-	else \
-		echo "Error: Invalid TRANSCRIPTION_TYPE=$$TRANSCRIPTION_TYPE. Must be 'cpu', 'gpu', or 'remote'"; \
-		exit 1; \
-	fi; \
+	ENV_FILE=env-example.remote; \
+	URL=https://api.groq.com/openai/v1/audio/transcriptions; \
 	if [ ! -f $$ENV_FILE ]; then \
-		echo "ADMIN_API_TOKEN=token" > $$ENV_FILE; \
+		echo "ADMIN_API_TOKEN=vexa_admin_token_2026" > $$ENV_FILE; \
 		echo "LANGUAGE_DETECTION_SEGMENTS=10" >> $$ENV_FILE; \
 		echo "VAD_FILTER_THRESHOLD=0.5" >> $$ENV_FILE; \
-		if [ "$$TRANSCRIPTION_TYPE" = "remote" ]; then \
-			echo "WHISPER_MODEL_SIZE=medium" >> $$ENV_FILE; \
-			echo "DEVICE_TYPE=remote" >> $$ENV_FILE; \
-			echo "WL_MAX_CLIENTS=10" >> $$ENV_FILE; \
-		else \
-			echo "DEVICE_TYPE=remote" >> $$ENV_FILE; \
-		fi; \
+		echo "MIN_AUDIO_S=10.0" >> $$ENV_FILE; \
+		echo "WHISPER_MODEL_SIZE=large-v3" >> $$ENV_FILE; \
+		echo "DEVICE_TYPE=remote" >> $$ENV_FILE; \
+		echo "WL_MAX_CLIENTS=1000" >> $$ENV_FILE; \
 		echo "BOT_IMAGE_NAME=vexa-bot:dev" >> $$ENV_FILE; \
 		echo "# Remote Transcriber API Configuration" >> $$ENV_FILE; \
 		echo "REMOTE_TRANSCRIBER_URL=$$URL" >> $$ENV_FILE; \
-		TRANSCRIPTION_API_TOKEN=$$(grep -E '^[[:space:]]*API_TOKEN=' services/transcription-service/.env 2>/dev/null | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$$//' || echo ""); \
-		if [ -n "$$TRANSCRIPTION_API_TOKEN" ] && [ "$$TRANSCRIPTION_TYPE" != "remote" ]; then \
-			echo "REMOTE_TRANSCRIBER_API_KEY=$$TRANSCRIPTION_API_TOKEN" >> $$ENV_FILE; \
-		else \
-			if [ "$$TRANSCRIPTION_TYPE" = "remote" ]; then \
-				echo "REMOTE_TRANSCRIBER_API_KEY=your_api_key_here" >> $$ENV_FILE; \
-				echo "REMOTE_TRANSCRIBER_MODEL=whisper-v3-turbo" >> $$ENV_FILE; \
-				echo "REMOTE_TRANSCRIBER_TEMPERATURE=0" >> $$ENV_FILE; \
-				echo "REMOTE_TRANSCRIBER_VAD_MODEL=silero" >> $$ENV_FILE; \
-			else \
-				echo "REMOTE_TRANSCRIBER_API_KEY=" >> $$ENV_FILE; \
-			fi; \
-		fi; \
+		echo "REMOTE_TRANSCRIBER_API_KEY=your_api_key_here" >> $$ENV_FILE; \
+		echo "REMOTE_TRANSCRIBER_MODEL=whisper-large-v3" >> $$ENV_FILE; \
 		echo "# Exposed Host Ports" >> $$ENV_FILE; \
 		echo "API_GATEWAY_HOST_PORT=8056" >> $$ENV_FILE; \
 		echo "ADMIN_API_HOST_PORT=8057" >> $$ENV_FILE; \
 		echo "TRANSCRIPTION_COLLECTOR_HOST_PORT=8123" >> $$ENV_FILE; \
 		echo "POSTGRES_HOST_PORT=5438" >> $$ENV_FILE; \
-		echo "# Remote Database Configuration" >> $$ENV_FILE; \
-		echo "# Set REMOTE_DB=true to use remote PostgreSQL instead of local Docker postgres" >> $$ENV_FILE; \
-		if [ "$$TRANSCRIPTION_TYPE" = "remote" ]; then \
-			echo "# When REMOTE_DB=true: Uncomment and set the remote database credentials below" >> $$ENV_FILE; \
-			echo "# DB_HOST=your-remote-db-host" >> $$ENV_FILE; \
-			echo "# DB_PORT=5432" >> $$ENV_FILE; \
-			echo "# DB_NAME=your-db-name" >> $$ENV_FILE; \
-			echo "# DB_USER=your-db-user" >> $$ENV_FILE; \
-			echo "# DB_PASSWORD=your-db-password" >> $$ENV_FILE; \
-		fi; \
 		echo "REMOTE_DB=false" >> $$ENV_FILE; \
-		if [ "$$TRANSCRIPTION_TYPE" != "remote" ]; then \
-			echo "# Docker-compose compatibility (not used in remote mode)" >> $$ENV_FILE; \
-			echo "WHISPER_MODEL_SIZE=" >> $$ENV_FILE; \
-			echo "WL_MAX_CLIENTS=" >> $$ENV_FILE; \
-		fi; \
 	fi; \
 	cp $$ENV_FILE .env; \
-	if [ "$$TRANSCRIPTION_TYPE" != "remote" ]; then \
-		TRANSCRIPTION_API_TOKEN=$$(grep -E '^[[:space:]]*API_TOKEN=' services/transcription-service/.env 2>/dev/null | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$$//' || echo ""); \
-		if [ -n "$$TRANSCRIPTION_API_TOKEN" ] && [ "$$TRANSCRIPTION_TYPE" != "remote" ]; then \
-			if grep -q "^REMOTE_TRANSCRIBER_API_KEY=" .env 2>/dev/null; then \
-				sed -i.bak "s|^REMOTE_TRANSCRIBER_API_KEY=.*|REMOTE_TRANSCRIBER_API_KEY=$$TRANSCRIPTION_API_TOKEN|" .env; \
-				rm -f .env.bak; \
-			else \
-				echo "REMOTE_TRANSCRIBER_API_KEY=$$TRANSCRIPTION_API_TOKEN" >> .env; \
-			fi; \
-		fi; \
-	fi; \
-	if [ "$$TRANSCRIPTION_TYPE" = "remote" ]; then \
-		echo ""; \
-		echo "============================================================================"; \
-		echo "IMPORTANT: Manual API Key Required"; \
-		echo "============================================================================"; \
-		echo "You are using remote transcription service (TRANSCRIPTION=remote)."; \
-		echo "Please set REMOTE_TRANSCRIBER_API_KEY in .env file with your API key from staging.vexa.ai"; \
-		echo ""; \
-		echo "To deploy a local transcription service instead, use:"; \
-		echo "  make force-env TRANSCRIPTION=cpu   # For CPU-based local transcription"; \
-		echo "  make force-env TRANSCRIPTION=gpu   # For GPU-based local transcription"; \
-		echo "============================================================================"; \
-		echo ""; \
-	fi
+	echo ""; \
+	echo "============================================================================"; \
+	echo "IMPORTANT: Manual API Key Required"; \
+	echo "============================================================================"; \
+	echo "You are using remote transcription service via Groq."; \
+	echo "Please set REMOTE_TRANSCRIBER_API_KEY in .env file with your Groq API key"; \
+	echo "============================================================================"; \
+	echo ""
 endef
 
 # Create .env file from example
 env: setup-transcription-service-env
-ifndef TRANSCRIPTION
-	$(eval TRANSCRIPTION := remote)
-endif
-	@if [ "$(TRANSCRIPTION)" = "cpu" ] || [ "$(TRANSCRIPTION)" = "gpu" ] || [ "$(TRANSCRIPTION)" = "remote" ]; then \
-		$(call create_env_file,$(TRANSCRIPTION),); \
-	else \
-		echo "Error: TRANSCRIPTION must be 'cpu', 'gpu', or 'remote'"; \
-		exit 1; \
-	fi
+	@$(call create_env_file,remote,)
 
 # Force create .env file from example (overwrite existing)
 force-env: setup-transcription-service-env
-ifndef TRANSCRIPTION
-	$(eval TRANSCRIPTION := remote)
-endif
-	@if [ "$(TRANSCRIPTION)" = "cpu" ] || [ "$(TRANSCRIPTION)" = "gpu" ] || [ "$(TRANSCRIPTION)" = "remote" ]; then \
-		$(call create_env_file,$(TRANSCRIPTION),force); \
-	else \
-		echo "Error: TRANSCRIPTION must be 'cpu', 'gpu', or 'remote'"; \
-		exit 1; \
-	fi
+	@$(call create_env_file,remote,force)
 
 # Build the standalone vexa-bot image
 build-bot-image: check_docker
@@ -198,45 +99,17 @@ build-bot-image: check_docker
 		docker build --platform linux/amd64 -t $(BOT_IMAGE_NAME) -f services/vexa-bot/Dockerfile ./services/vexa-bot; \
 	fi
 
-# Build transcription-service based on TRANSCRIPTION
-build-transcription-service: check_docker
-	@if [ "$(TRANSCRIPTION)" = "remote" ]; then \
-		exit 0; \
-	elif [ "$(TRANSCRIPTION)" = "cpu" ]; then \
-		cd services/transcription-service && docker compose -f docker-compose.cpu.yml build; \
-	elif [ "$(TRANSCRIPTION)" = "gpu" ]; then \
-		cd services/transcription-service && docker compose build; \
-	fi
-
 # Build Docker Compose service images
-build: check_docker build-bot-image build-transcription-service
+build: check_docker build-bot-image
 	@REMOTE_DB=$$(grep -E '^[[:space:]]*REMOTE_DB=' .env 2>/dev/null | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$$//' | tr '[:upper:]' '[:lower:]' || echo "false"); \
 	COMPOSE_FILES="-f docker-compose.yml"; \
 	if [ "$$REMOTE_DB" != "true" ]; then \
 		COMPOSE_FILES="$$COMPOSE_FILES -f docker-compose.local-db.yml"; \
 	fi; \
-	docker compose $$COMPOSE_FILES --profile remote build
-
-# Start transcription-service based on TRANSCRIPTION
-up-transcription-service: check_docker
-	@if [ "$(TRANSCRIPTION)" = "remote" ]; then \
-		exit 0; \
-	elif [ "$(TRANSCRIPTION)" = "cpu" ]; then \
-		cd services/transcription-service && docker compose -f docker-compose.cpu.yml up -d; \
-	elif [ "$(TRANSCRIPTION)" = "gpu" ]; then \
-		cd services/transcription-service && docker compose up -d; \
-	fi
-
-# Stop transcription-service
-down-transcription-service: check_docker
-	@cd services/transcription-service && docker compose -f docker-compose.cpu.yml down 2>/dev/null || true
-	@cd services/transcription-service && docker compose down 2>/dev/null || true
+	docker compose $$COMPOSE_FILES build
 
 # Start services in detached mode
 up: check_docker
-	@if [ "$(TRANSCRIPTION)" != "remote" ]; then \
-		$(MAKE) up-transcription-service; \
-	fi
 	@REMOTE_DB=$$(grep -E '^[[:space:]]*REMOTE_DB=' .env 2>/dev/null | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$$//' | tr '[:upper:]' '[:lower:]' || echo "false"); \
 	COMPOSE_FILES="-f docker-compose.yml"; \
 	if [ "$$REMOTE_DB" != "true" ]; then \
@@ -246,7 +119,7 @@ up: check_docker
 		echo "Creating vexa-network..."; \
 		docker network create vexa-network || true; \
 	fi; \
-	docker compose $$COMPOSE_FILES --profile remote up -d; \
+	docker compose $$COMPOSE_FILES up -d; \
 	sleep 3; \
 	if [ "$$REMOTE_DB" = "true" ]; then \
 		if docker compose $$COMPOSE_FILES ps -q postgres 2>/dev/null | grep -q .; then \
@@ -262,7 +135,7 @@ up: check_docker
 	fi
 
 # Stop services
-down: check_docker down-transcription-service
+down: check_docker
 	@REMOTE_DB=$$(grep -E '^[[:space:]]*REMOTE_DB=' .env 2>/dev/null | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$$//' | tr '[:upper:]' '[:lower:]' || echo "false"); \
 	COMPOSE_FILES="-f docker-compose.yml"; \
 	if [ "$$REMOTE_DB" != "true" ]; then \

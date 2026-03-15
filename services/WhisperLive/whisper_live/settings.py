@@ -50,7 +50,7 @@ CLIP_RETAIN_S = 5
 # before it is sent to the transcription model. A smaller value can lead to
 # lower latency but may result in less accurate, fragmented transcriptions.
 # Set to 1.0s for low latency transcription.
-MIN_AUDIO_S = 1
+MIN_AUDIO_S = 10.0
 # Tier2 (deferred) defaults: larger windows for lower service pressure.
 MIN_AUDIO_S_TIER2 = 20
 
@@ -67,7 +67,7 @@ MIN_AUDIO_S_TIER2 = 20
 # - 2.0 = minimum 2.0 seconds between requests (max 1 request per 2 seconds)
 # - 10.0 = minimum 10.0 seconds between requests (max 1 request per 10 seconds)
 # Set to 10.0 for max 1 request per 10 seconds (10s minimum between requests).
-MIN_TIME_BETWEEN_REQUESTS_S = 0.5
+MIN_TIME_BETWEEN_REQUESTS_S = 10.0
 # Tier2 (deferred) pacing default.
 MIN_TIME_BETWEEN_REQUESTS_S_TIER2 = 20.0
 
@@ -108,7 +108,7 @@ VAD_MAX_SPEECH_DURATION_S = None
 # smaller value will split segments more aggressively on shorter pauses, while
 # a larger value requires longer silences before splitting. Default is 160ms.
 # This affects how VAD breaks continuous speech into segments for transcription.
-VAD_MIN_SILENCE_DURATION_MS = 2
+VAD_MIN_SILENCE_DURATION_MS = 160
 
 
 # Transcription Output Management

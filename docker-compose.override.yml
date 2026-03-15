@@ -1,0 +1,5 @@
+# Override docker-compose to add Docker socket for bot-manager
+services:
+  bot-manager:
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

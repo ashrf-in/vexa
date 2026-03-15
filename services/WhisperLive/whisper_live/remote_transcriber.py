@@ -270,21 +270,16 @@ class RemoteTranscriber:
         retry_count = 0
         last_exception = None
         
-        # Prepare headers
+        # Prepare headers — only Authorization; Groq rejects unknown headers
         headers = {
             "Authorization": f"Bearer {self.api_key}",
-            "X-Transcription-Tier": self.transcription_tier,
         }
         
-        # Prepare form data
+        # Prepare form data — only params Groq's /audio/transcriptions accepts
         data = {
             "model": self.model,
             "temperature": self.temperature,
-            "transcription_tier": self.transcription_tier,
         }
-        
-        if self.vad_model:
-            data["vad_model"] = self.vad_model
         
         if language:
             data["language"] = language
@@ -295,12 +290,11 @@ class RemoteTranscriber:
         if task == "translate":
             data["task"] = task
         
-        # Add response_format if supported (some APIs may ignore this)
         if self.response_format:
             data["response_format"] = self.response_format
         
-        if self.timestamp_granularities:
-            data["timestamp_granularities"] = self.timestamp_granularities
+        # NOTE: timestamp_granularities, transcription_tier, and vad_model are
+        # NOT sent — Groq returns 400 for unknown params.
         
         # Log request details (masked)
         auth_header_masked = f"Bearer {self.api_key[:4]}...{self.api_key[-4:]}" if len(self.api_key) > 8 else "Bearer ***"
